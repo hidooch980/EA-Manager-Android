@@ -293,6 +293,8 @@ final class AlertEngine {
                         }
                     }
                 }
+                checkKillSwitch(context, sharedPreferencesPrefs, jSONObject);
+                checkMissingAccounts(context, sharedPreferencesPrefs, jSONArrayOptJSONArray);
                 checkNews(context, sharedPreferencesPrefs);
             }
         }
@@ -323,12 +325,26 @@ final class AlertEngine {
         String strDayKey = dayKey(jSONObject);
         SharedPreferences.Editor editorEdit = sharedPreferences.edit();
         int iOptInt = jSONObject.optInt("file_age_sec", 9999);
+        if (jSONObject.has("status_age_sec")) {
+            iOptInt = Math.max(iOptInt, jSONObject.optInt("status_age_sec", 0));
+        }
+        if (jSONObject.has("age_sec")) {
+            iOptInt = Math.max(iOptInt, jSONObject.optInt("age_sec", 0));
+        }
         boolean z = jSONObject.has("error") || iOptInt > 300;
-        if (z && !sharedPreferences.getBoolean(str12 + "stale_notified", false)) {
-            editorEdit.putBoolean(str12 + "stale_notified", true);
+        // Hysteresis: clear only when data is fresh again (<=120s).
+        boolean staleActive = z || (sharedPreferences.getBoolean(str12 + "stale_active", false) && iOptInt > 120);
+        if (shouldAlert(sharedPreferences, editorEdit, str12 + "stale", staleActive, REALERT_MS)) {
             notify(context, idFor(str12 + "stale"), "⚠️ داده " + strOptString + " قدیمی شده است", jSONObject.has("error") ? "خطای حساب: " + jSONObject.optString("error") : "آخرین داده ترمینال " + strOptString + " مربوط به " + (iOptInt / 60) + " دقیقه پیش است؛ ترمینال یا اکسپرت را بررسی کن.");
-        } else if (!z && iOptInt <= 120) {
-            editorEdit.putBoolean(str12 + "stale_notified", false);
+        }
+        boolean guardBlocked = jSONObject.has("account_trade_expert") && !jSONObject.optBoolean("account_trade_expert", true);
+        if (shouldAlert(sharedPreferences, editorEdit, str12 + "guard", guardBlocked, REALERT_MS)) {
+            notify(context, idFor(str12 + "guard"), "⚠️ هشدار گارد EA — " + strOptString, "معامله اکسپرت از سمت سرور/حساب بسته است (account_trade_expert=false)؛ ورودهای EA مسدود شده‌اند تا وقتی فعال شود.");
+        }
+        boolean disconnected = (jSONObject.has("terminal_connected") && !jSONObject.optBoolean("terminal_connected", true))
+                || (jSONObject.has("connected") && !jSONObject.optBoolean("connected", true));
+        if (shouldAlert(sharedPreferences, editorEdit, str12 + "disconnected", disconnected, REALERT_MS)) {
+            notify(context, idFor(str12 + "disconnected"), "⚠️ ترمینال " + strOptString + " قطع است", "اتصال ترمینال " + strOptString + " به سرور بروکر قطع شده است؛ تا برگشت اتصال ورود تازه‌ای انجام نمی‌شود.");
         }
         if (z) {
             editorEdit.apply();
@@ -341,12 +357,13 @@ final class AlertEngine {
         } else if (!zOptBoolean) {
             editorEdit.putBoolean(str12 + "expbrake_notified", false);
         }
-        boolean guardBlocked = jSONObject.has("account_trade_expert") && !jSONObject.optBoolean("account_trade_expert", true);
-        if (guardBlocked && !sharedPreferences.getBoolean(str12 + "guard_notified", false)) {
-            editorEdit.putBoolean(str12 + "guard_notified", true);
-            notify(context, idFor(str12 + "guard"), "⚠️ هشدار گارد EA — " + strOptString, "معامله اکسپرت از سمت سرور/حساب بسته است؛ ورودهای EA مسدود شده‌اند تا وقتی فعال شود.");
-        } else if (!guardBlocked) {
-            editorEdit.putBoolean(str12 + "guard_notified", false);
+        String statusText = (jSONObject.optString("status", "") + " " + jSONObject.optString("status_text", "") + " " + jSONObject.optString("ea_status", "")).toLowerCase(Locale.US);
+        boolean brakeStopped = statusText.contains("consecutive loss limit")
+                || statusText.contains("stopped for today")
+                || statusText.contains("daily loss limit")
+                || (statusText.contains("daily") && statusText.contains("loss") && (statusText.contains("stop") || statusText.contains("brake") || statusText.contains("halt") || statusText.contains("limit")));
+        if (shouldAlert(sharedPreferences, editorEdit, str12 + "brake", brakeStopped, REALERT_MS)) {
+            notify(context, idFor(str12 + "brake"), "🛑 ترمز ضرر فعال شد — " + strOptString, "اکسپرت به سقف ضرر روزانه/ضررهای پیاپی رسیده و ورود تازه متوقف است: " + jSONObject.optString("status", ""));
         }
         JSONArray jSONArrayOptJSONArray = jSONObject.optJSONArray("positions");
         HashSet hashSet = new HashSet();
@@ -541,6 +558,85 @@ final class AlertEngine {
         editor3.apply();
     }
 
+
+    private static final long REALERT_MS = 3600000L; // 60 min cooldown per alert key
+
+    // Returns true when an alert should fire now: on activation (state change
+    // false->true) or after the cooldown while the condition persists.
+    // Persists active flag + last-alert time per key in SharedPreferences.
+    private static boolean shouldAlert(SharedPreferences prefs, SharedPreferences.Editor editor, String key, boolean active, long cooldownMs) {
+        if (!active) {
+            editor.putBoolean(key + "_active", false);
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        boolean wasActive = prefs.getBoolean(key + "_active", false);
+        long lastAt = prefs.getLong(key + "_at", 0L);
+        editor.putBoolean(key + "_active", true);
+        if (!wasActive || now - lastAt >= cooldownMs) {
+            editor.putLong(key + "_at", now);
+            return true;
+        }
+        return false;
+    }
+
+    private static void checkKillSwitch(Context context, SharedPreferences prefs, JSONObject status) {
+        Boolean kill = null;
+        if (status.has("kill_switch") && !status.isNull("kill_switch")) {
+            kill = status.optBoolean("kill_switch", false);
+        } else {
+            JSONArray accounts = status.optJSONArray("accounts");
+            if (accounts != null) {
+                for (int i = 0; i < accounts.length(); i++) {
+                    JSONObject a = accounts.optJSONObject(i);
+                    if (a != null && a.has("kill_switch") && !a.isNull("kill_switch")) {
+                        if (a.optBoolean("kill_switch", false)) { kill = Boolean.TRUE; break; }
+                        kill = Boolean.FALSE;
+                    }
+                }
+            }
+        }
+        if (kill == null) {
+            return; // older server without kill-switch support: stay silent
+        }
+        SharedPreferences.Editor editor = prefs.edit();
+        // Once per activation (no hourly repeat while it stays on).
+        if (shouldAlert(prefs, editor, "alert_killswitch", kill.booleanValue(), Long.MAX_VALUE / 2)) {
+            notify(context, idFor("killswitch"), "🛑 توقف اضطراری ورود فعال است", "کلید توقف اضطراری (Kill Switch) روشن است؛ ورود تازه در همه ترمینال‌ها متوقف شده تا وقتی از داخل اپ غیرفعالش کنی.");
+        }
+        editor.apply();
+    }
+
+    private static void checkMissingAccounts(Context context, SharedPreferences prefs, JSONArray accounts) {
+        if (accounts == null) {
+            return;
+        }
+        java.util.HashSet<String> present = new java.util.HashSet<String>();
+        for (int i = 0; i < accounts.length(); i++) {
+            JSONObject a = accounts.optJSONObject(i);
+            if (a != null) {
+                present.add(a.optString("label", "?"));
+            }
+        }
+        String seenRaw = prefs.getString("alert_seen_accounts", "");
+        java.util.HashSet<String> seen = new java.util.HashSet<String>();
+        if (!seenRaw.isEmpty()) {
+            for (String label : seenRaw.split("\n")) {
+                if (!label.isEmpty()) seen.add(label);
+            }
+        }
+        SharedPreferences.Editor editor = prefs.edit();
+        for (String label : seen) {
+            String key = "alert_" + label.replaceAll("[^A-Za-z0-9]", "_") + "_missing";
+            if (shouldAlert(prefs, editor, key, !present.contains(label), REALERT_MS)) {
+                notify(context, idFor(key), "⚠️ حساب " + label + " در وضعیت سرور نیست", "حساب " + label + " در پاسخ /status دیده نمی‌شود؛ ترمینال یا فایل وضعیتش را روی VPS بررسی کن.");
+            }
+        }
+        seen.addAll(present);
+        editor.putString("alert_seen_accounts", join(seen));
+        editor.apply();
+    }
+
     private static void checkNews(Context context, SharedPreferences sharedPreferences) {
         long j;
         long jRound;
@@ -631,9 +727,9 @@ final class AlertEngine {
 
     static String httpGet(String str) throws Exception {
         try {
-            return httpGetBase("https://152.228.145.31", str);
+            return httpGetBase(LiveConfig.BASE, str);
         } catch (Exception e) {
-            return httpGetBase("http://152.228.145.31:18741", str);
+            return httpGetBase(LiveConfig.FALLBACK, str);
         }
     }
 
@@ -641,7 +737,7 @@ final class AlertEngine {
         HttpURLConnection httpURLConnection = (HttpURLConnection) new URL(str + str2).openConnection();
         httpURLConnection.setConnectTimeout(8000);
         httpURLConnection.setReadTimeout(8000);
-        httpURLConnection.setRequestProperty("Authorization", "Bearer a72YRtT5sKLjdNHweqS4Kk5qG5BI0P2MjqVjm9Qlvk");
+        httpURLConnection.setRequestProperty("Authorization", "Bearer " + LiveConfig.TOKEN);
         int responseCode = httpURLConnection.getResponseCode();
         InputStream inputStream = responseCode == 200 ? httpURLConnection.getInputStream() : httpURLConnection.getErrorStream();
         StringBuilder sb = new StringBuilder();

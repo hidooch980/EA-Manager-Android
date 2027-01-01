@@ -106,6 +106,9 @@ public class MainActivity extends Activity {
     long fastBackoffUntil = 0;
     int fastFails = 0;
     boolean fetchingIntel = false;
+    Boolean killSwitch = null;
+    boolean killBusy = false;
+    long killFetchAt = 0;
     String goodBase = null;
     long lastRttMs = -1;
     long lastFullAt = 0;
@@ -361,7 +364,7 @@ public class MainActivity extends Activity {
         boolean zEquals = str2.equals("/live");
         httpURLConnection.setConnectTimeout(zEquals ? 1500 : 3000);
         httpURLConnection.setReadTimeout(zEquals ? 1500 : 4000);
-        httpURLConnection.setRequestProperty("Authorization", "Bearer a72YRtT5sKLjdNHweqS4Kk5qG5BI0P2MjqVjm9Qlvk");
+        httpURLConnection.setRequestProperty("Authorization", "Bearer " + LiveConfig.TOKEN);
         httpURLConnection.setRequestProperty("Connection", "keep-alive");
         int responseCode = httpURLConnection.getResponseCode();
         InputStream inputStream = responseCode == 200 ? httpURLConnection.getInputStream() : httpURLConnection.getErrorStream();
@@ -381,6 +384,186 @@ public class MainActivity extends Activity {
             throw new Exception(responseCode == 429 ? "سرور موقتاً شلوغ است" : "HTTP " + responseCode);
         }
         return sb.toString();
+    }
+
+
+    String httpPost(String str, String body) throws Exception {
+        String str2 = this.goodBase;
+        if (str2 == null) {
+            str2 = LiveConfig.BASE;
+        }
+        String str3 = str2.equals(LiveConfig.BASE) ? LiveConfig.FALLBACK : LiveConfig.BASE;
+        try {
+            String result = httpPostBase(str2, str, body);
+            this.goodBase = str2;
+            return result;
+        } catch (Exception e) {
+            String result = httpPostBase(str3, str, body);
+            this.goodBase = str3;
+            return result;
+        }
+    }
+
+    String httpPostBase(String str, String str2, String body) throws Exception {
+        HttpURLConnection httpURLConnection = (HttpURLConnection) new URL(str + str2).openConnection();
+        httpURLConnection.setConnectTimeout(3000);
+        httpURLConnection.setReadTimeout(5000);
+        httpURLConnection.setRequestMethod("POST");
+        httpURLConnection.setDoOutput(true);
+        httpURLConnection.setRequestProperty("Authorization", "Bearer " + LiveConfig.TOKEN);
+        httpURLConnection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+        byte[] payload = body.getBytes("UTF-8");
+        httpURLConnection.setFixedLengthStreamingMode(payload.length);
+        OutputStream out = httpURLConnection.getOutputStream();
+        out.write(payload);
+        out.close();
+        int responseCode = httpURLConnection.getResponseCode();
+        InputStream inputStream = responseCode >= 200 && responseCode < 300 ? httpURLConnection.getInputStream() : httpURLConnection.getErrorStream();
+        StringBuilder sb = new StringBuilder();
+        byte[] bArr = new byte[8192];
+        if (inputStream != null) {
+            while (true) {
+                int i = inputStream.read(bArr);
+                if (i <= 0) {
+                    break;
+                }
+                sb.append(new String(bArr, 0, i, "UTF-8"));
+            }
+            inputStream.close();
+        }
+        if (responseCode < 200 || responseCode >= 300) {
+            throw new Exception("HTTP " + responseCode);
+        }
+        return sb.toString();
+    }
+
+    void fetchKillSwitch() {
+        if (this.killBusy || System.currentTimeMillis() - this.killFetchAt < 30000) {
+            return;
+        }
+        this.killFetchAt = System.currentTimeMillis();
+        new Thread(new Runnable() {
+            @Override
+            public final void run() {
+                try {
+                    JSONObject result = new JSONObject(httpGet("/kill-switch"));
+                    if (result.has("kill_switch") && !result.isNull("kill_switch")) {
+                        final boolean value = result.optBoolean("kill_switch", false);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public final void run() {
+                                MainActivity.this.killSwitch = Boolean.valueOf(value);
+                                if (MainActivity.this.tab.equals("home")) {
+                                    MainActivity.this.lambda$checkUpdate$10();
+                                }
+                            }
+                        });
+                    }
+                } catch (Exception e) {
+                    // Older server without /kill-switch: stay silent, UI shows unknown.
+                }
+            }
+        }).start();
+    }
+
+    void postKillSwitch(final boolean target) {
+        if (this.killBusy) {
+            return;
+        }
+        this.killBusy = true;
+        lambda$checkUpdate$10();
+        new Thread(new Runnable() {
+            @Override
+            public final void run() {
+                try {
+                    JSONObject body = new JSONObject();
+                    body.put("kill_switch", target);
+                    JSONObject result = new JSONObject(httpPost("/kill-switch", body.toString()));
+                    final boolean value = result.has("kill_switch") && !result.isNull("kill_switch")
+                            ? result.optBoolean("kill_switch", target) : target;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public final void run() {
+                            MainActivity.this.killBusy = false;
+                            MainActivity.this.killSwitch = Boolean.valueOf(value);
+                            Toast.makeText(MainActivity.this, value ? "🛑 توقف اضطراری ورود فعال شد" : "توقف اضطراری ورود غیرفعال شد", 1).show();
+                            MainActivity.this.lambda$checkUpdate$10();
+                            MainActivity.this.fetchLive();
+                        }
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public final void run() {
+                            MainActivity.this.killBusy = false;
+                            String msg = e.getMessage() == null ? "" : e.getMessage();
+                            Toast.makeText(MainActivity.this, "خطا در تغییر توقف اضطراری: " + msg + (msg.contains("404") ? " (سرور هنوز این قابلیت را ندارد)" : ""), 1).show();
+                            MainActivity.this.lambda$checkUpdate$10();
+                            MainActivity.this.fetchLive();
+                        }
+                    });
+                }
+            }
+        }).start();
+    }
+
+    void killSwitchCard() {
+        Boolean known = this.killSwitch;
+        if (this.live != null && this.live.has("kill_switch") && !this.live.isNull("kill_switch")) {
+            known = Boolean.valueOf(this.live.optBoolean("kill_switch", false));
+            this.killSwitch = known;
+        } else if (known == null) {
+            fetchKillSwitch();
+        }
+        final boolean on = known != null && known.booleanValue();
+        LinearLayout card = card();
+        if (on) {
+            card.setBackground(round(-1289, 18)); // #FFF5F5 light red tint
+        }
+        LinearLayout row = row();
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(1);
+        texts.addView(tv("🛑 توقف اضطراری ورود", 17, on ? RED : TXT, true));
+        texts.addView(tv(this.killBusy ? "در حال ارسال به سرور…" : known == null ? "وضعیت: نامشخص (از سرور خوانده نشد)" : on ? "وضعیت: فعال — ورود تازه در همه ترمینال‌ها متوقف است" : "وضعیت: غیرفعال — اکسپرت طبق قوانین خودش ورود می‌گیرد", 13, on ? RED : MUT, on));
+        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        row.addView(pill(known == null ? "نامشخص" : on ? "فعال" : "غیرفعال", known == null ? MUT : on ? RED : GREEN));
+        Switch sw = new Switch(this);
+        sw.setMinHeight(dp(52));
+        sw.setThumbTintList(ColorStateList.valueOf(-1));
+        sw.setTrackTintList(ColorStateList.valueOf(on ? RED : SEGTRACK));
+        sw.setChecked(on);
+        sw.setEnabled(!this.killBusy);
+        sw.setContentDescription("توقف اضطراری ورود");
+        final Boolean knownFinal = known;
+        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public final void onCheckedChanged(CompoundButton compoundButton, final boolean target) {
+                compoundButton.setOnCheckedChangeListener(null);
+                compoundButton.setChecked(on);
+                if (target == on && knownFinal != null) {
+                    return;
+                }
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle(target ? "فعال‌کردن توقف اضطراری؟" : "غیرفعال‌کردن توقف اضطراری؟")
+                        .setMessage(target ? "ورود تازه در همه ترمینال‌ها متوقف می‌شود تا وقتی خودت غیرفعالش کنی. پوزیشن‌های باز دست نمی‌خورند." : "اکسپرت دوباره طبق قوانین خودش می‌تواند ورود تازه بگیرد. مطمئنی؟")
+                        .setPositiveButton(target ? "فعال کن" : "غیرفعال کن", new DialogInterface.OnClickListener() {
+                            @Override
+                            public final void onClick(DialogInterface dialog, int which) {
+                                MainActivity.this.postKillSwitch(target);
+                            }
+                        })
+                        .setNegativeButton("لغو", new DialogInterface.OnClickListener() {
+                            @Override
+                            public final void onClick(DialogInterface dialog, int which) {
+                                MainActivity.this.lambda$checkUpdate$10();
+                            }
+                        })
+                        .show();
+            }
+        });
+        row.addView(sw);
+        card.addView(row);
+        addC(card);
     }
 
     void fetchLive() {
@@ -894,7 +1077,7 @@ public /* synthetic */ void lambda$fetchLive$2() {
         HttpURLConnection httpURLConnection = (HttpURLConnection) new URL(str + "/EA-Manager.apk").openConnection();
         httpURLConnection.setConnectTimeout(15000);
         httpURLConnection.setReadTimeout(60000);
-        httpURLConnection.setRequestProperty("Authorization", "Bearer a72YRtT5sKLjdNHweqS4Kk5qG5BI0P2MjqVjm9Qlvk");
+        httpURLConnection.setRequestProperty("Authorization", "Bearer " + LiveConfig.TOKEN);
         int responseCode = httpURLConnection.getResponseCode();
         if (responseCode != 200) {
             httpURLConnection.disconnect();
@@ -2571,6 +2754,7 @@ void liveCards() {
 
     void home() {
         JSONObject jSONObjectOptJSONObject;
+        killSwitchCard();
         heroGold();
         heroPl();
         addC(sectionHead("حساب\u200cها", "وضعیت زنده"));
@@ -4525,7 +4709,7 @@ void liveCards() {
             }
         });
         linearLayoutCard.addView(r1);
-        linearLayoutCard.addView(tv("گوشی هر حدود ۵ دقیقه وضعیت سرور را چک می\u200cکند و برای این\u200cها اعلان می\u200cفرستد: باز/بسته\u200cشدن پوزیشن هر حساب، عبور ضرر روزانه از \u200e-۱٪/\u200e-۲٪/\u200e-۳٪، کم\u200cشدن فاصله FTMO تا سقف روزانه به زیر ۲٪، قدیمی\u200cشدن داده بیش از ۵ دقیقه یا قطع اتصال سرور، خبر پراثر دلاری در ۳۰ دقیقه آینده، قدیمی\u200cشدن فید سایه DXY، اسپرد بالای سقف ورود و توقف دو باخت روزانه. هر هشدار فقط یک بار می\u200cآید تا وضعیت عادی شود. در حالت خواب عمیق گوشی (Doze) ممکن است بررسی کمی دیرتر انجام شود. ثبت خودکار سشن\u200cها حتی با خاموش\u200cکردن هشدارها ادامه دارد و نیازی به ورود دستی نیست.", 13, MUT, false));
+        linearLayoutCard.addView(tv("گوشی هر حدود ۵ دقیقه وضعیت سرور را چک می\u200cکند و برای این\u200cها اعلان می\u200cفرستد: باز/بسته\u200cشدن پوزیشن هر حساب، عبور ضرر روزانه از \u200e-۱٪/\u200e-۲٪/\u200e-۳٪، کم\u200cشدن فاصله FTMO تا سقف روزانه به زیر ۲٪، قدیمی\u200cشدن داده بیش از ۵ دقیقه یا قطع اتصال سرور، خبر پراثر دلاری در ۳۰ دقیقه آینده، قدیمی\u200cشدن فید سایه DXY، اسپرد بالای سقف ورود، توقف دو باخت روزانه، بسته‌بودن معامله اکسپرت از سمت حساب (گارد)، قطع‌شدن ترمینال یا نبودن حساب در وضعیت سرور، فعال‌شدن ترمز ضرر روزانه/ضررهای پیاپی و فعال‌شدن توقف اضطراری ورود. هر هشدار هنگام شروع وضعیت و بعد حداکثر هر ۶۰ دقیقه یک بار تکرار می‌شود تا وضعیت عادی شود (توقف اضطراری فقط یک بار در هر فعال‌سازی). در حالت خواب عمیق گوشی (Doze) ممکن است بررسی کمی دیرتر انجام شود. ثبت خودکار سشن\u200cها حتی با خاموش\u200cکردن هشدارها ادامه دارد و نیازی به ورود دستی نیست.", 13, MUT, false));
         boolean zNotificationsAllowed = AlertEngine.notificationsAllowed(this);
         linearLayoutCard.addView(tv(zNotificationsAllowed ? "اجازه اعلان: داده شده ✓" : "اجازه اعلان: داده نشده — بدون آن هشدارها نمایش داده نمی\u200cشوند", 13, zNotificationsAllowed ? GREEN : RED, true));
         if (!zNotificationsAllowed) {
