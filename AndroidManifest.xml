@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    android:versionCode="39"
-    android:versionName="2.37"
+    android:versionCode="40"
+    android:versionName="2.38"
     android:compileSdkVersion="34"
     android:compileSdkVersionCodename="14"
     package="com.molido.eamanager"
@@ -16,7 +16,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <application
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:label="مدیریت EA اسکلپر"
         android:icon="@drawable/ic_launcher"
         android:supportsRtl="true"

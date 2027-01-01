@@ -10,7 +10,7 @@ export JAVA_HOME ANDROID_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 KEYSTORE="${KEYSTORE:-$HOME/.ea-manager/ea-manager-release.keystore}"
 KS_PASS_FILE="${KS_PASS_FILE:-$HOME/.ea-manager/keystore-password.txt}"
-OUT="${OUT:-build/EA-Manager-v2.37.apk}"
+OUT="${OUT:-build/EA-Manager-v2.38.apk}"
 rm -rf build/gen build/classes build/dex
 mkdir -p build/gen build/classes build/dex
 "$BT/aapt2" compile --dir res -o build/res.zip

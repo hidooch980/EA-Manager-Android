@@ -60,19 +60,21 @@ import org.json.JSONObject;
 
 /* loaded from: classes.dex */
 public class MainActivity extends Activity {
-    static final int BG = -16116184;
-    static final int GLASS = -15588547;
-    static final int GOLD = -9524993;
-    static final int GOLD2 = -5650177;
-    static final int GREEN = -12724596;
-    static final int LINE = -14402980;
-    static final int MUT = -5653290;
-    static final int PANEL = -15588547;
-    static final int PANEL2 = -14994601;
-    static final int RED = -34182;
-    static final int TEAL = -13058568;
-    static final int TXT = -854276;
-    static final int VIOLET = -7092739;
+    // Design 10 (iOS-like): grouped light background, white inset cards, iOS blue accent
+    static final int BG = -855305;        // #F2F2F7 systemGroupedBackground
+    static final int GLASS = -1;          // #FFFFFF card
+    static final int GOLD = -16745729;    // #007AFF iOS blue (accent)
+    static final int GOLD2 = -10827526;   // #5AC8FA
+    static final int GREEN = -13318311;   // #34C759
+    static final int LINE = -1710614;     // #E5E5EA separator
+    static final int MUT = -7434605;      // #8E8E93 secondary label
+    static final int PANEL = -1;          // #FFFFFF
+    static final int PANEL2 = -855305;    // #F2F2F7 inset fill
+    static final int RED = -50384;        // #FF3B30
+    static final int TEAL = -13586233;    // #30B0C7
+    static final int TXT = -14935010;     // #1C1C1E label
+    static final int VIOLET = -5287202;   // #AF52DE
+    static final int SEGTRACK = -1842200; // #E3E3E8 segmented track
     static final List<Double> priceHist = new ArrayList();
     LinearLayout content;
     LinearLayout navHolder;
@@ -242,6 +244,7 @@ public class MainActivity extends Activity {
             this.selAcct = 0;
         }
         getWindow().setStatusBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         FrameLayout frameLayout = new FrameLayout(this);
         frameLayout.addView(new AuroraView(), new FrameLayout.LayoutParams(-1, -1));
         LinearLayout linearLayout = new LinearLayout(this);
@@ -1702,8 +1705,8 @@ public /* synthetic */ void lambda$fetchLive$2() {
 
     GradientDrawable glass(int i) {
         GradientDrawable gradientDrawable = new GradientDrawable();
-        gradientDrawable.setColor(-15588547);
-        gradientDrawable.setCornerRadius(dp(Math.min(i, 18)));
+        gradientDrawable.setColor(GLASS);
+        gradientDrawable.setCornerRadius(dp(20));
         gradientDrawable.setStroke(dp(1), LINE);
         return gradientDrawable;
     }
@@ -1711,14 +1714,14 @@ public /* synthetic */ void lambda$fetchLive$2() {
     GradientDrawable goldGrad(int i) {
         GradientDrawable gradientDrawable = new GradientDrawable();
         gradientDrawable.setColor(GOLD);
-        gradientDrawable.setCornerRadius(dp(Math.min(i, 16)));
+        gradientDrawable.setCornerRadius(dp(12));
         return gradientDrawable;
     }
 
     GradientDrawable tintGrad(int i, int i2) {
         GradientDrawable gradientDrawable = new GradientDrawable();
         gradientDrawable.setColor(PANEL2);
-        gradientDrawable.setCornerRadius(dp(Math.min(i, 14)));
+        gradientDrawable.setCornerRadius(dp(12));
         return gradientDrawable;
     }
 
@@ -1726,7 +1729,7 @@ public /* synthetic */ void lambda$fetchLive$2() {
         LinearLayout linearLayout = new LinearLayout(this);
         linearLayout.setOrientation(1);
         linearLayout.setBackground(glass(18));
-        linearLayout.setPadding(dp(14), dp(11), dp(14), dp(11));
+        linearLayout.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(-1, -2);
         layoutParams.setMargins(0, 0, 0, dp(10));
         linearLayout.setLayoutParams(layoutParams);
@@ -1779,7 +1782,7 @@ public /* synthetic */ void lambda$fetchLive$2() {
         LinearLayout linearLayout = new LinearLayout(this);
         linearLayout.setOrientation(1);
         linearLayout.setBackground(glass(18));
-        linearLayout.setPadding(dp(14), dp(11), dp(14), dp(11));
+        linearLayout.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(-1, -2);
         layoutParams.setMargins(0, 0, 0, dp(10));
         linearLayout.setLayoutParams(layoutParams);
@@ -1800,7 +1803,7 @@ public /* synthetic */ void lambda$fetchLive$2() {
         LinearLayout linearLayout = new LinearLayout(this);
         linearLayout.setOrientation(1);
         linearLayout.setPadding(dp(2), dp(8), dp(2), dp(10));
-        linearLayout.addView(tv(str2, 20, TXT, true));
+        linearLayout.addView(tv(str2, 22, TXT, true));
         return linearLayout;
     }
 
@@ -1832,7 +1835,7 @@ public /* synthetic */ void lambda$fetchLive$2() {
         editText.setText(str2);
         editText.setTextColor(TXT);
         editText.setHintTextColor(MUT);
-        editText.setBackground(round(PANEL2, 12));
+        editText.setBackground(round(PANEL2, 10));
         editText.setPadding(dp(14), dp(12), dp(14), dp(12));
         editText.setInputType(12290);
         LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(-1, -2);
@@ -1866,8 +1869,8 @@ public /* synthetic */ void lambda$fetchLive$2() {
         Button button = new Button(this);
         button.setText(str);
         button.setTextSize(15.0f);
-        button.setTextColor(z ? BG : TXT);
-        button.setBackground(z ? goldGrad(14) : round(PANEL2, 14));
+        button.setTextColor(z ? -1 : GOLD);
+        button.setBackground(z ? goldGrad(12) : round(SEGTRACK, 12));
         button.setTypeface(Typeface.DEFAULT_BOLD);
         button.setMinHeight(dp(54));
         LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(-1, -2);
@@ -1938,15 +1941,15 @@ public /* synthetic */ void lambda$fetchLive$2() {
         this.topHolder.removeAllViews();
         LinearLayout linearLayoutRow = row();
         linearLayoutRow.setPadding(dp(16), dp(14), dp(16), dp(8));
-        TextView textViewTv = tv("EA", 16, BG, true);
+        TextView textViewTv = tv("EA", 16, -1, true);
         textViewTv.setGravity(17);
         textViewTv.setBackground(goldGrad(14));
         linearLayoutRow.addView(textViewTv, new LinearLayout.LayoutParams(dp(52), dp(52)));
         LinearLayout linearLayout = new LinearLayout(this);
         linearLayout.setOrientation(1);
         linearLayout.setPadding(dp(12), 0, dp(12), 0);
-        linearLayout.addView(tv("مدیریت EA اسکلپر", 19, TXT, true));
-        linearLayout.addView(tv("طلا XAUUSD، ۳ اصلی و ۵ سایه", 11, MUT, false));
+        linearLayout.addView(tv("مدیریت EA اسکلپر", 28, TXT, true));
+        linearLayout.addView(tv("طلا XAUUSD · ۶ حساب · EA ۳٫۵۳", 12, MUT, false));
         linearLayoutRow.addView(linearLayout, new LinearLayout.LayoutParams(0, -2, 1.0f));
         LinearLayout linearLayout2 = new LinearLayout(this);
         linearLayout2.setOrientation(1);
@@ -1989,23 +1992,21 @@ public /* synthetic */ void lambda$fetchLive$2() {
     void buildNav() {
         this.navHolder.removeAllViews();
         LinearLayout linearLayoutRow = row();
-        linearLayoutRow.setBackground(glass(18));
-        linearLayoutRow.setPadding(dp(6), dp(6), dp(6), dp(6));
+        linearLayoutRow.setBackground(glass(24));
+        linearLayoutRow.setPadding(dp(4), dp(6), dp(4), dp(6));
         String[][] strArr = {new String[]{"home", "⌂", "خانه"}, new String[]{"manual", "⇅", "دستی"}, new String[]{"check", "✓", "چک\u200cلیست"}, new String[]{"market", "◈", "بازار"}, new String[]{"log", "◷", "سشن\u200cها"}, new String[]{"calc", "∑", "حسابگر"}, new String[]{"rules", "⚖", "قوانین"}};
         for (int i = 0; i < 7; i++) {
             final String[] strArr2 = strArr[i];
             boolean zEquals = this.tab.equals(strArr2[0]);
             Button button = new Button(this);
-            button.setText(strArr2[2]);
-            button.setTextSize(11.0f);
+            button.setText(strArr2[1] + "\n" + strArr2[2]);
+            button.setTextSize(10.0f);
             button.setMinHeight(dp(52));
             button.setPadding(dp(2), dp(6), dp(2), dp(6));
-            button.setTextColor(zEquals ? BG : MUT);
+            button.setTextColor(zEquals ? GOLD : MUT);
+            button.setBackground(round(0, 12));
             if (zEquals) {
-                button.setBackground(goldGrad(14));
                 button.setTypeface(Typeface.DEFAULT_BOLD);
-            } else {
-                button.setBackground(round(0, 14));
             }
             button.setContentDescription(strArr2[2]);
             button.setOnClickListener(new View.OnClickListener() { // from class: com.molido.eamanager.MainActivity$$ExternalSyntheticLambda53
@@ -2128,8 +2129,8 @@ public /* synthetic */ void lambda$fetchLive$2() {
 
     LinearLayout segmented() {
         LinearLayout linearLayoutRow = row();
-        linearLayoutRow.setBackground(glass(16));
-        linearLayoutRow.setPadding(dp(4), dp(4), dp(4), dp(4));
+        linearLayoutRow.setBackground(round(SEGTRACK, 10));
+        linearLayoutRow.setPadding(dp(3), dp(3), dp(3), dp(3));
         String[] strArr = {"اصلی\u200cها (۲)", "سایه\u200cها (۴)"};
         int i = 0;
         while (i < 2) {
@@ -2137,13 +2138,15 @@ public /* synthetic */ void lambda$fetchLive$2() {
             Button button = new Button(this);
             button.setText(strArr[i]);
             button.setTextSize(13.0f);
-            button.setMinHeight(dp(46));
-            button.setTextColor(z ? BG : MUT);
+            button.setMinHeight(dp(40));
+            button.setTextColor(z ? TXT : MUT);
             if (z) {
-                button.setBackground(goldGrad(12));
+                GradientDrawable thumb = round(-1, 8);
+                thumb.setStroke(dp(1), LINE);
+                button.setBackground(thumb);
                 button.setTypeface(Typeface.DEFAULT_BOLD);
             } else {
-                button.setBackground(round(0, 20));
+                button.setBackground(round(0, 8));
             }
             final int iFinal = i;
             button.setOnClickListener(new View.OnClickListener() { // from class: com.molido.eamanager.MainActivity$$ExternalSyntheticLambda13
@@ -2344,7 +2347,7 @@ public /* synthetic */ void lambda$fetchLive$2() {
         linearLayoutRow.addView(pill("۲۳:۳۵ تهران", GOLD));
         linearLayoutCard.addView(linearLayoutRow);
         if (string == null) {
-            linearLayoutCard.addView(tv("هر شب ساعت ۲۳:۳۵ تهران (بعد از پایان سشن ساعت " + IranTime.hm(1320) + " تهران) سود و ضرر هر شش حساب (۳ اصلی و ۵ سایه) اینجا و با اعلان اعلام می\u200cشود.", 13, MUT, false));
+            linearLayoutCard.addView(tv("هر شب ساعت ۲۳:۳۵ تهران (بعد از پایان سشن ساعت " + IranTime.hm(1320) + " تهران) سود و ضرر هر شش حساب (۲ اصلی و ۴ سایه) اینجا و با اعلان اعلام می\u200cشود.", 13, MUT, false));
         } else {
             long j = this.sp.getLong("nightly_at_ms", 0L);
             String str = "";
@@ -3831,10 +3834,10 @@ void liveCards() {
         float f;
         addC(sectionHead("معامله دستی", "خرید و فروش مستقیم روی متا"));
         LinearLayout linearLayoutCard = card();
-        linearLayoutCard.addView(tv("فقط RoboForex و FTMO؛ سایه\u200cها برای معامله دستی بسته\u200cاند. حد ضرر اجباری است، سقف حجم ۰٫۲۰ لات و هم\u200cزمان فقط یک پوزیشن دستی. تا پوزیشن دستی باز است ورود تازه EA متوقف می\u200cشود.", 12, GOLD, true));
+        linearLayoutCard.addView(tv("فقط RoboForex و FTMO؛ سایه\u200cها برای معامله دستی بسته\u200cاند. حد ضرر اجباری است، سقف حجم ۰٫۲۰ لات و هم\u200cزمان فقط یک پوزیشن دستی. تا پوزیشن دستی باز است ورود تازه EA متوقف می\u200cشود.", 12, RED, true));
         LinearLayout linearLayoutRow = row();
-        linearLayoutRow.setBackground(glass(16));
-        linearLayoutRow.setPadding(dp(4), dp(4), dp(4), dp(4));
+        linearLayoutRow.setBackground(round(SEGTRACK, 10));
+        linearLayoutRow.setPadding(dp(3), dp(3), dp(3), dp(3));
         String[][] strArr = {new String[]{"robo", "RoboForex"}, new String[]{"ftmo", "FTMO"}};
         int i = 0;
         int i2 = 0;
@@ -3851,14 +3854,16 @@ void liveCards() {
             button.setTextSize(14.0f);
             button.setMinHeight(dp(48));
             if (zEquals) {
-                i3 = BG;
+                i3 = TXT;
             }
             button.setTextColor(i3);
             if (zEquals) {
-                button.setBackground(goldGrad(12));
+                GradientDrawable thumb2 = round(-1, 8);
+                thumb2.setStroke(dp(1), LINE);
+                button.setBackground(thumb2);
                 button.setTypeface(Typeface.DEFAULT_BOLD);
             } else {
-                button.setBackground(round(0, 20));
+                button.setBackground(round(0, 8));
             }
             button.setOnClickListener(new View.OnClickListener() { // from class: com.molido.eamanager.MainActivity$$ExternalSyntheticLambda5
                 @Override // android.view.View.OnClickListener
